@@ -13,8 +13,8 @@ TestResults/
 *.coverage
 
 ## Runtime / local data
-data/
-storage/
+/data/
+/storage/
 *.db
 *.db-shm
 *.db-wal

@@ -5,9 +5,9 @@
 **/bin
 **/obj
 **/TestResults
-**/data
-**/storage
-**/docs
+data
+storage
+docs
 **/*.md
 !**/*.csproj
 .env
