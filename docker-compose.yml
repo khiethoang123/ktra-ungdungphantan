@@ -1,0 +1,136 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: afp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-async_file_processing}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-async_file_processing}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - async_file_net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: afp-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+    ports:
+      - "${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - async_file_net
+
+  file-api:
+    build:
+      context: .
+      dockerfile: src/Services/FileApi/Dockerfile
+    container_name: afp-file-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-async_file_processing};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_password}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__UserName: ${RABBITMQ_DEFAULT_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RabbitMq__RetryDelayMs: ${RABBITMQ_RETRY_DELAY_MS:-5000}
+      RabbitMq__MaxRetries: ${WORKER_MAX_RETRIES:-3}
+      Storage__RootPath: ${STORAGE_ROOT:-/data/storage}
+      Storage__MaxUploadSizeBytes: ${MAX_UPLOAD_SIZE_BYTES:-52428800}
+    ports:
+      - "${FILE_API_PORT:-5001}:8080"
+    volumes:
+      - file_storage:${STORAGE_ROOT:-/data/storage}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - async_file_net
+
+  processing-worker:
+    build:
+      context: .
+      dockerfile: src/Services/ProcessingWorker/Dockerfile
+    container_name: afp-processing-worker
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-async_file_processing};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_password}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__UserName: ${RABBITMQ_DEFAULT_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RabbitMq__RetryDelayMs: ${RABBITMQ_RETRY_DELAY_MS:-5000}
+      RabbitMq__MaxRetries: ${WORKER_MAX_RETRIES:-3}
+      Storage__RootPath: ${STORAGE_ROOT:-/data/storage}
+    volumes:
+      - file_storage:${STORAGE_ROOT:-/data/storage}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - async_file_net
+
+  web-client:
+    build:
+      context: .
+      dockerfile: src/Clients/WebClient/Dockerfile
+    container_name: afp-web-client
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      FileApi__BaseUrl: http://file-api:8080
+    ports:
+      - "${WEB_CLIENT_PORT:-5000}:8080"
+    depends_on:
+      file-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - async_file_net
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  file_storage:
+
+networks:
+  async_file_net:
+    driver: bridge
