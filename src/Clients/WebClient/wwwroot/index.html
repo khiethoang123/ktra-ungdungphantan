@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống Xử lý Tệp Bất đồng bộ — Đề tài 05</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>Hệ thống Xử lý Tệp Bất đồng bộ</h1>
+        <p class="subtitle">Đề tài 05 · ASP.NET Core Minimal API · RabbitMQ · Worker · PostgreSQL</p>
+      </div>
+      <div class="health-bar" id="healthBar">
+        <span class="pill pill-muted" id="healthApi">API: đang kiểm tra…</span>
+        <span class="pill pill-muted" id="healthDb">DB: …</span>
+        <span class="pill pill-muted" id="healthRabbit">RabbitMQ: …</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left column: Upload & Create Job -->
+    <section class="card">
+      <h2>1. Tải tệp lên <span class="badge">POST /files</span></h2>
+      <form id="uploadForm" class="stack">
+        <label class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" name="file" required hidden />
+          <div class="dropzone-content">
+            <strong>Chọn tệp hoặc kéo thả vào đây</strong>
+            <span id="selectedFileName" class="muted">Hỗ trợ ảnh (PNG, JPG, WebP, BMP, GIF), CSV, Markdown, TXT hoặc tệp bất kỳ để nén ZIP</span>
+          </div>
+        </label>
+        <button type="submit" class="btn btn-primary" id="uploadBtn">Tải tệp lên</button>
+      </form>
+      <div id="uploadMessage" class="feedback"></div>
+    </section>
+
+    <section class="card">
+      <h2>2. Tạo Job xử lý <span class="badge">POST /jobs</span></h2>
+      <form id="jobForm" class="stack">
+        <label class="field">
+          <span>Chọn tệp nguồn</span>
+          <select id="jobFileSelect" required>
+            <option value="">-- Chưa có tệp nào --</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Loại xử lý</span>
+          <select id="processingType" required>
+            <option value="compress">compress — Nén tệp (ZIP)</option>
+            <option value="thumbnail">thumbnail — Tạo ảnh thu nhỏ</option>
+            <option value="convert">convert — Chuyển đổi định dạng</option>
+          </select>
+        </label>
+
+        <!-- Dynamic options -->
+        <div id="optionsCompress" class="option-box">
+          <label class="field">
+            <span>Mức độ nén</span>
+            <select id="compressLevel">
+              <option value="optimal">Optimal (cân bằng)</option>
+              <option value="fastest">Fastest (nhanh nhất)</option>
+              <option value="smallest">Smallest (nhỏ nhất)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="optionsThumbnail" class="option-box hidden">
+          <div class="grid-2">
+            <label class="field">
+              <span>Rộng tối đa (px)</span>
+              <input type="number" id="thumbWidth" min="32" max="2048" value="256" />
+            </label>
+            <label class="field">
+              <span>Cao tối đa (px)</span>
+              <input type="number" id="thumbHeight" min="32" max="2048" value="256" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Định dạng thumbnail</span>
+            <select id="thumbFormat">
+              <option value="png">PNG</option>
+              <option value="jpg">JPG</option>
+              <option value="webp">WebP</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="optionsConvert" class="option-box hidden">
+          <div class="grid-2">
+            <label class="field">
+              <span>Định dạng đích</span>
+              <select id="convertFormat">
+                <option value="webp">webp (ảnh)</option>
+                <option value="png">png (ảnh)</option>
+                <option value="jpg">jpg (ảnh)</option>
+                <option value="bmp">bmp (ảnh)</option>
+                <option value="json">json (từ CSV / TXT)</option>
+                <option value="html">html (từ Markdown)</option>
+                <option value="txt">txt (chuyển đổi chữ)</option>
+              </select>
+            </label>
+            <label class="field" id="textModeWrapper">
+              <span>Chế độ (cho TXT)</span>
+              <select id="convertMode">
+                <option value="uppercase">IN HOA (uppercase)</option>
+                <option value="lowercase">chữ thường (lowercase)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-accent" id="createJobBtn">Đưa Job vào hàng đợi</button>
+      </form>
+      <div id="jobMessage" class="feedback"></div>
+    </section>
+
+    <!-- Full-width Jobs list -->
+    <section class="card full-width">
+      <div class="section-header">
+        <h2>3. Danh sách Job xử lý <span class="badge">GET /jobs</span></h2>
+        <div class="toolbar">
+          <select id="filterStatus" title="Lọc theo trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            <option value="Pending">Pending</option>
+            <option value="Processing">Processing</option>
+            <option value="Completed">Completed</option>
+            <option value="Failed">Failed</option>
+          </select>
+          <select id="filterType" title="Lọc theo loại xử lý">
+            <option value="">Tất cả loại</option>
+            <option value="Compress">Compress</option>
+            <option value="Thumbnail">Thumbnail</option>
+            <option value="Convert">Convert</option>
+          </select>
+          <label class="toggle">
+            <input type="checkbox" id="autoRefresh" checked />
+            <span>Tự làm mới (2s)</span>
+          </label>
+          <button type="button" class="btn btn-secondary" id="refreshBtn">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Job ID</th>
+              <th>Tệp nguồn</th>
+              <th>Loại</th>
+              <th>Trạng thái</th>
+              <th>Outbox</th>
+              <th>Retry</th>
+              <th>Correlation ID</th>
+              <th>Kết quả / Lỗi</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="jobsTableBody">
+            <tr><td colspan="9" class="empty">Đang tải dữ liệu…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Full-width Uploaded Files list -->
+    <section class="card full-width">
+      <div class="section-header">
+        <h2>4. Tệp đã tải lên <span class="badge">GET /files</span></h2>
+        <span class="muted" id="filesCount">0 tệp</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>File ID</th>
+              <th>Tên tệp</th>
+              <th>Content-Type</th>
+              <th>Kích thước</th>
+              <th>Thời gian tạo</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="filesTableBody">
+            <tr><td colspan="6" class="empty">Chưa có tệp nào</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <span>Kiến trúc: Web Client → File API → RabbitMQ → Processing Worker → File Storage (PostgreSQL shared DB)</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
