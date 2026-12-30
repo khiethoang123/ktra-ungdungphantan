@@ -1,3 +1,11 @@
+# Đề 5: Hệ thống Xử lý Tệp Bất đồng bộ
+
+### Tên sinh viên: Hoàng Trung Khiết
+### Lớp: CNTTK23A
+### Đề tài: Đề 5 - Hệ thống xử lý tệp bất đồng bộ
+
+---
+
 # Hệ thống Xử lý Tệp Bất đồng bộ (Đề tài 05)
 
 Bài tập lớn học phần **Phát triển ứng dụng phân tán**, xây dựng bằng **C# / .NET 10**, **ASP.NET Core Minimal API**, **RabbitMQ**, **PostgreSQL**, **Web Client** và **Docker Compose**.
