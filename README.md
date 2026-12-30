@@ -1,6 +1,5 @@
-# Đề 5: Hệ thống Xử lý Tệp Bất đồng bộ
-
 ### Tên sinh viên: Hoàng Trung Khiết
+### Mã sinh viên: dtc245200204
 ### Lớp: CNTTK23A
 ### Đề tài: Đề 5 - Hệ thống xử lý tệp bất đồng bộ
 
